@@ -1,4 +1,4 @@
-name: Build IPA
+# Build IPA
 
 on:
   push:
@@ -9,9 +9,9 @@ permissions:
   contents: write
 
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/kGWS3ybjV3
-  PAGE_ZIP: https://aka.doubaocdn.com/s/RK10a67j4P
-  PAGE_MD5: f7384feb1ab4613183dc11c9d56ddc21
+  SRC_ZIP: https://aka.doubaocdn.com/s/zmrGei88jm
+  PAGE_ZIP: https://aka.doubaocdn.com/s/n8KBL8vJO6
+  PAGE_MD5: e623839e0d039ee97e55536e48553414
 
 jobs:
   build:
