@@ -21,24 +21,32 @@ jobs:
     steps:
       - name: 取工程
         run: |
-          set -euo pipefail
-          curl -fL --retry 4 --retry-delay 3 -o /tmp/src.zip "$SRC_ZIP"
+          set -uo pipefail
+          : > /tmp/diag.txt
+          CODE=$(curl -L --retry 3 -o /tmp/src.zip -w '%{http_code}' "$SRC_ZIP" || echo 'curl_error')
+          SIZE=$(stat -f%z /tmp/src.zip 2>/dev/null || echo 0)
+          echo "SRC_ZIP http=$CODE size=$SIZE" | tee -a /tmp/diag.txt
+          if [ "$SIZE" -lt 10000 ]; then
+            echo '--- body head ---' | tee -a /tmp/diag.txt
+            head -c 400 /tmp/src.zip | tee -a /tmp/diag.txt
+            exit 1
+          fi
           unzip -q /tmp/src.zip
-          ls -la
-          test -f RiderApp/RiderApp.xcodeproj/project.pbxproj || { echo "::error::工程没解开"; find . -name "*.pbxproj"; exit 1; }
+          ls -la | tee -a /tmp/diag.txt
+          test -f RiderApp/RiderApp.xcodeproj/project.pbxproj || { echo '::error::工程没解开' | tee -a /tmp/diag.txt; find . -maxdepth 3 -name '*.pbxproj' | tee -a /tmp/diag.txt; exit 1; }
 
       - name: 换成最新页面
         continue-on-error: true
         run: |
           set -euo pipefail
-          curl -fL --retry 4 --retry-delay 3 -o /tmp/page.zip "$PAGE_ZIP"
+          curl -fL --retry 3 -o /tmp/page.zip "$PAGE_ZIP"
           unzip -o -q /tmp/page.zip -d /tmp/page
           SRC="/tmp/page/web/骑手记单/index.html"
-          test -f "$SRC" || { echo "::warning::页面压缩包里没找到 index.html，用工程里自带的"; exit 0; }
+          test -f "$SRC" || { echo "::warning::页面包里没找到 index.html"; exit 0; }
           cp "$SRC" RiderApp/RiderApp/index.html
           GOT=$(md5 -q RiderApp/RiderApp/index.html)
-          echo "index.html md5=$GOT"
-          test "$GOT" = "$PAGE_MD5" || echo "::warning::md5 与预期不一致（$GOT）"
+          echo "index.html md5=$GOT" | tee -a /tmp/diag.txt
+          test "$GOT" = "$PAGE_MD5" || echo "::warning::md5 不一致（$GOT）" | tee -a /tmp/diag.txt
 
       - name: 编译（不签名）
         id: build
@@ -65,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           APP="build/RiderApp.xcarchive/Products/Applications/RiderApp.app"
-          test -d "$APP" || { echo "::error::没找到 .app"; find build -maxdepth 6 -name "*.app"; exit 1; }
+          test -d "$APP" || { echo '::error::没找到 .app'; find build -maxdepth 6 -name '*.app'; exit 1; }
           rm -rf /tmp/Payload && mkdir -p /tmp/Payload
           cp -R "$APP" /tmp/Payload/
           cd /tmp && ditto -c -k --sequesterRsrc --keepParent Payload /tmp/RiderApp-unsigned.ipa
@@ -75,17 +83,31 @@ jobs:
         if: always()
         run: |
           P=RiderApp/RiderApp/Info.plist
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$P" > /tmp/version.txt 2>/dev/null || echo '?' > /tmp/version.txt
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$P" >> /tmp/version.txt 2>/dev/null || true
+          if [ -f "$P" ]; then
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$P" > /tmp/version.txt 2>&1
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$P" >> /tmp/version.txt 2>&1
+          else
+            echo 'Info.plist 不存在' > /tmp/version.txt
+          fi
           cat /tmp/version.txt
 
-      - name: 整理发布正文（失败时带编译错误）
+      - name: 整理发布正文
         if: always()
         run: |
+          {
+            echo '### 诊断'
+            echo '```'
+            cat /tmp/diag.txt 2>/dev/null || echo 'no diag'
+            echo '```'
+          } > /tmp/body.md
           if [ -f RiderApp/build.log ]; then
-            { echo '```'; grep -iE 'error:|error |fatal|cannot find|failed' RiderApp/build.log | tail -n 40 || true; echo '```'; echo; echo '<details><summary>末尾日志</summary>'; echo; echo '```'; tail -n 120 RiderApp/build.log; echo '```'; echo '</details>'; } > /tmp/body.md
-          else
-            echo 'no build.log' > /tmp/body.md
+            {
+              echo; echo '### 编译错误'; echo '```'
+              grep -iE 'error:|fatal|cannot find|failed' RiderApp/build.log | tail -n 40 || true
+              echo '```'; echo; echo '### 末尾日志'; echo '```'
+              tail -n 100 RiderApp/build.log
+              echo '```'
+            } >> /tmp/body.md
           fi
 
       - name: 发布
