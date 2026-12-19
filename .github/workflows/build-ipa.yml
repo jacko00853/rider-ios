@@ -9,9 +9,9 @@ permissions:
   contents: write
 
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/gofVMtHHST
-  PAGE_ZIP: https://aka.doubaocdn.com/s/LlZSeo62Ot
-  PAGE_MD5: 69f5105282ff5d88c8b7bcb2cb5db60e
+  SRC_ZIP: https://aka.doubaocdn.com/s/8Z0pJHQBvh
+  PAGE_ZIP: https://aka.doubaocdn.com/s/PJfwNKOlkd
+  PAGE_MD5: 667f47e28268722f60074dc779428cfe
 
 jobs:
   build:
@@ -26,7 +26,7 @@ jobs:
           CODE=$(curl -L --retry 3 -o /tmp/src.zip -w '%{http_code}' "$SRC_ZIP" || echo 'curl_error')
           SIZE=$(stat -f%z /tmp/src.zip 2>/dev/null || echo 0)
           echo "SRC_ZIP http=$CODE size=$SIZE" | tee -a /tmp/diag.txt
-          if [ "$SIZE" -lt 10000 ]; then exit 1; fi
+          if [ "$SIZE" -lt 10000 ]; then head -c 300 /tmp/src.zip | tee -a /tmp/diag.txt; exit 1; fi
           unzip -q /tmp/src.zip
           test -f RiderApp/RiderApp.xcodeproj/project.pbxproj || { echo '::error::工程没解开'; exit 1; }
 
@@ -59,11 +59,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             ENABLE_BITCODE=NO \
             archive > build.log 2>&1 || { echo '=== BUILD FAILED ==='; grep -nE 'error:' build.log | head -n 30; exit 1; }
-          grep -nE 'error:|warning: .*deprecat' build.log | head -n 30 || true
+          grep -cE 'error:' build.log || true
 
       - name: 打包 ipa
         if: success()
-        id: pack
         working-directory: RiderApp
         run: |
           set -euo pipefail
@@ -89,17 +88,9 @@ jobs:
       - name: 整理发布正文
         if: always()
         run: |
-          {
-            echo '### 诊断'; echo '```'
-            cat /tmp/diag.txt 2>/dev/null || echo 'no diag'
-            echo '```'
-          } > /tmp/body.md
+          { echo '### 诊断'; echo '```'; cat /tmp/diag.txt 2>/dev/null || echo 'no diag'; echo '```'; } > /tmp/body.md
           if [ -f RiderApp/build.log ]; then
-            {
-              echo; echo '### 编译错误行'; echo '```'
-              grep -E 'error:' RiderApp/build.log | head -n 30 || echo '(none)'
-              echo '```'
-            } >> /tmp/body.md
+            { echo; echo '### error 行'; echo '```'; grep -E 'error:' RiderApp/build.log | head -n 20 || echo '(none)'; echo '```'; } >> /tmp/body.md
           fi
 
       - name: 发布
