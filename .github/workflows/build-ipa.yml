@@ -12,9 +12,9 @@ permissions:
   contents: write
 
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/Ebbphj7MyO
-  PAGE_ZIP: https://aka.doubaocdn.com/s/upZUgwVPIn
-  PAGE_MD5: 01de0b1e38a7719b7a463f5f7d831523
+  SRC_ZIP: https://aka.doubaocdn.com/s/gofVMtHHST
+  PAGE_ZIP: https://aka.doubaocdn.com/s/LlZSeo62Ot
+  PAGE_MD5: 69f5105282ff5d88c8b7bcb2cb5db60e
 
 jobs:
   build:
@@ -80,40 +80,31 @@ jobs:
             find build -maxdepth 6 -name "*.app" || true
             exit 1
           fi
-          rm -rf build/Payload && mkdir -p build/Payload
-          ditto "$APP" build/Payload/RiderApp.app
-          cd build
-          zip -qry RiderApp-unsigned.ipa Payload
-          ls -lh RiderApp-unsigned.ipa
-          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist" > version.txt 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Info.plist" >> version.txt 2>/dev/null || true
-          md5 -q RiderApp-unsigned.ipa > md5.txt || true
-          cat version.txt md5.txt
+          rm -rf /tmp/Payload && mkdir -p /tmp/Payload
+          cp -R "$APP" /tmp/Payload/
+          cd /tmp && ditto -c -k --sequesterRsrc --keepParent Payload /tmp/RiderApp-unsigned.ipa
+          ls -la /tmp/RiderApp-unsigned.ipa
+          md5 -q /tmp/RiderApp-unsigned.ipa | tee /tmp/md5.txt
 
-      - name: 打包工程源码（一并给到 Release）
+      - name: 版本号
         if: always()
-        continue-on-error: true
         run: |
-          zip -qr RiderApp-ios-src.zip RiderApp -x "*/build/*" "*/.DS_Store" || true
-          ls -lh RiderApp-ios-src.zip || true
+          P=RiderApp/RiderApp/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$P" > /tmp/version.txt 2>/dev/null || echo '?' > /tmp/version.txt
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$P" >> /tmp/version.txt 2>/dev/null || true
+          cat /tmp/version.txt
 
-      - name: 发布到 Release（成功/失败都发，失败时附日志）
-        uses: softprops/action-gh-release@v2
+      - name: 发布
         if: always()
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ios-build-${{ github.run_number }}
-          name: 单量记数 iOS 未签名包 #${{ github.run_number }}
-          body: |
-            自动构建产物，**未签名**。用 Sideloadly / AltStore 填自己的 Apple ID 签进手机即可。
-
-            - 编译：${{ steps.build.outcome }}
-            - 打包：${{ steps.pack.outcome }}
-            - `version.txt`：第一行版本号、第二行 build 号
-            - `md5.txt`：与下载后的 ipa 对比 `md5 -q 文件`
+          name: ios-build-${{ github.run_number }}
+          body: "自动构建：单量记数 iOS 未签名 ipa"
           files: |
-            RiderApp/build/RiderApp-unsigned.ipa
-            RiderApp/build/version.txt
-            RiderApp/build/md5.txt
+            /tmp/RiderApp-unsigned.ipa
+            /tmp/version.txt
+            /tmp/md5.txt
             RiderApp/build.log
-            RiderApp-ios-src.zip
-          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
