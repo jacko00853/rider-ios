@@ -1,4 +1,3 @@
-# retrigger-2 14:24Z
 name: Build IPA
 
 on:
@@ -10,9 +9,9 @@ permissions:
   contents: write
 
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/jMmpJv2Bjp
-  PAGE_ZIP: https://aka.doubaocdn.com/s/fipYSYnqfl
-  PAGE_MD5: ac26efbd16464255edb84b490c252b7d
+  SRC_ZIP: https://aka.doubaocdn.com/s/XrTHUNJQi8
+  PAGE_ZIP: https://aka.doubaocdn.com/s/rOD0eYpF1d
+  PAGE_MD5: 743e4aba9db9c4b50dac1ba3e66b4563
 
 jobs:
   build:
