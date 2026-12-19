@@ -10,8 +10,8 @@ permissions:
 
 env:
   SRC_ZIP: https://aka.doubaocdn.com/s/k1dXj6Ju9A
-  PAGE_ZIP: https://aka.doubaocdn.com/s/TR8JzkjbUm
-  PAGE_MD5: e890a1a6a9c78849b2497c8ce6153554
+  PAGE_ZIP: https://aka.doubaocdn.com/s/fMlG743ULe
+  PAGE_MD5: f411b983e197f546ccf6ce841e63ae08
 
 jobs:
   build:
