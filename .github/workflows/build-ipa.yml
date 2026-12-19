@@ -1,7 +1,7 @@
 name: Build IPA
 
 # 在 GitHub 的 macOS 机器上编译「单量记数」iOS 壳，产出未签名 ipa，作为 Release 附件公开下载。
-# 工程源码与页面都从固定 CDN 直链拉取，仓库里只保留本工作流。
+# 工程源码与页面都从固定 CDN 直链拉取，仓库里只保留本工作流；换版本改下面三个 env。
 
 on:
   push:
@@ -12,9 +12,9 @@ permissions:
   contents: write
 
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/EP9AUKQj3c
-  PAGE_ZIP: https://aka.doubaocdn.com/s/9UC5h0LpxH
-  PAGE_MD5: 429ca02ea5faeaa08490184e53780675
+  SRC_ZIP: https://aka.doubaocdn.com/s/ZvMRBe6u9x
+  PAGE_ZIP: https://aka.doubaocdn.com/s/nW8dIHHcX9
+  PAGE_MD5: 3525a51e1fe773f7a8d121b50429d2ce
 
 jobs:
   build:
@@ -85,11 +85,8 @@ jobs:
           cd build
           zip -qry RiderApp-unsigned.ipa Payload
           ls -lh RiderApp-unsigned.ipa
-          unzip -l RiderApp-unsigned.ipa | head -8
-          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' \
-            "$APP/Info.plist" > version.txt 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' \
-            "$APP/Info.plist" >> version.txt 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist" > version.txt 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Info.plist" >> version.txt 2>/dev/null || true
           md5 -q RiderApp-unsigned.ipa > md5.txt || true
           cat version.txt md5.txt
 
@@ -111,8 +108,8 @@ jobs:
 
             - 编译：${{ steps.build.outcome }}
             - 打包：${{ steps.pack.outcome }}
-            - 页面版本见 `version.txt`（第一行版本号、第二行 build 号）
-            - 校验值见 `md5.txt`，与下载后的 ipa 对比 `md5 -q 文件`
+            - `version.txt`：第一行版本号、第二行 build 号
+            - `md5.txt`：与下载后的 ipa 对比 `md5 -q 文件`
           files: |
             RiderApp/build/RiderApp-unsigned.ipa
             RiderApp/build/version.txt
