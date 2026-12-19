@@ -1,8 +1,5 @@
 name: Build IPA
 
-# 在 GitHub 的 macOS 机器上编译「单量记数」iOS 壳，产出未签名 ipa，作为 Release 附件公开下载。
-# 工程源码与页面都从固定 CDN 直链拉取，仓库里只保留本工作流；换版本改下面三个 env。
-
 on:
   push:
     branches: [ main, master ]
@@ -43,15 +40,8 @@ jobs:
           echo "index.html md5=$GOT"
           test "$GOT" = "$PAGE_MD5" || echo "::warning::md5 与预期不一致（$GOT）"
 
-      - name: 环境信息
-        run: |
-          xcodebuild -version
-          sw_vers
-          xcodebuild -list -project RiderApp/RiderApp.xcodeproj
-
       - name: 编译（不签名）
         id: build
-        continue-on-error: true
         working-directory: RiderApp
         run: |
           set -o pipefail
@@ -66,24 +56,19 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             ENABLE_BITCODE=NO \
-            archive 2>&1 | tee build.log | tail -n 100
+            archive 2>&1 | tee build.log | tail -n 60
 
       - name: 打包 ipa
+        if: success()
         id: pack
-        continue-on-error: true
         working-directory: RiderApp
         run: |
           set -euo pipefail
           APP="build/RiderApp.xcarchive/Products/Applications/RiderApp.app"
-          if [ ! -d "$APP" ]; then
-            echo "::error::没找到 .app"
-            find build -maxdepth 6 -name "*.app" || true
-            exit 1
-          fi
+          test -d "$APP" || { echo "::error::没找到 .app"; find build -maxdepth 6 -name "*.app"; exit 1; }
           rm -rf /tmp/Payload && mkdir -p /tmp/Payload
           cp -R "$APP" /tmp/Payload/
           cd /tmp && ditto -c -k --sequesterRsrc --keepParent Payload /tmp/RiderApp-unsigned.ipa
-          ls -la /tmp/RiderApp-unsigned.ipa
           md5 -q /tmp/RiderApp-unsigned.ipa | tee /tmp/md5.txt
 
       - name: 版本号
@@ -94,17 +79,26 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$P" >> /tmp/version.txt 2>/dev/null || true
           cat /tmp/version.txt
 
+      - name: 整理发布正文（失败时带编译错误）
+        if: always()
+        run: |
+          if [ -f RiderApp/build.log ]; then
+            { echo '```'; grep -iE 'error:|error |fatal|cannot find|failed' RiderApp/build.log | tail -n 40 || true; echo '```'; echo; echo '<details><summary>末尾日志</summary>'; echo; echo '```'; tail -n 120 RiderApp/build.log; echo '```'; echo '</details>'; } > /tmp/body.md
+          else
+            echo 'no build.log' > /tmp/body.md
+          fi
+
       - name: 发布
         if: always()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ios-build-${{ github.run_number }}
           name: ios-build-${{ github.run_number }}
-          body: "自动构建：单量记数 iOS 未签名 ipa"
+          body_path: /tmp/body.md
+          fail_on_unmatched_files: false
           files: |
             /tmp/RiderApp-unsigned.ipa
             /tmp/version.txt
             /tmp/md5.txt
-            RiderApp/build.log
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
