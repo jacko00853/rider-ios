@@ -1,0 +1,122 @@
+name: Build IPA
+
+# 在 GitHub 的 macOS 机器上编译「单量记数」iOS 壳，产出未签名 ipa，作为 Release 附件公开下载。
+# 工程源码与页面都从固定 CDN 直链拉取，仓库里只保留本工作流。
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SRC_ZIP: https://aka.doubaocdn.com/s/EP9AUKQj3c
+  PAGE_ZIP: https://aka.doubaocdn.com/s/9UC5h0LpxH
+  PAGE_MD5: 429ca02ea5faeaa08490184e53780675
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: 取工程
+        run: |
+          set -euo pipefail
+          curl -fL --retry 4 --retry-delay 3 -o /tmp/src.zip "$SRC_ZIP"
+          unzip -q /tmp/src.zip
+          ls -la
+          test -f RiderApp/RiderApp.xcodeproj/project.pbxproj || { echo "::error::工程没解开"; find . -name "*.pbxproj"; exit 1; }
+
+      - name: 换成最新页面
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          curl -fL --retry 4 --retry-delay 3 -o /tmp/page.zip "$PAGE_ZIP"
+          unzip -o -q /tmp/page.zip -d /tmp/page
+          SRC="/tmp/page/web/骑手记单/index.html"
+          test -f "$SRC" || { echo "::warning::页面压缩包里没找到 index.html，用工程里自带的"; exit 0; }
+          cp "$SRC" RiderApp/RiderApp/index.html
+          GOT=$(md5 -q RiderApp/RiderApp/index.html)
+          echo "index.html md5=$GOT"
+          test "$GOT" = "$PAGE_MD5" || echo "::warning::md5 与预期不一致（$GOT）"
+
+      - name: 环境信息
+        run: |
+          xcodebuild -version
+          sw_vers
+          xcodebuild -list -project RiderApp/RiderApp.xcodeproj
+
+      - name: 编译（不签名）
+        id: build
+        continue-on-error: true
+        working-directory: RiderApp
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project RiderApp.xcodeproj \
+            -scheme RiderApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/RiderApp.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_BITCODE=NO \
+            archive 2>&1 | tee build.log | tail -n 100
+
+      - name: 打包 ipa
+        id: pack
+        continue-on-error: true
+        working-directory: RiderApp
+        run: |
+          set -euo pipefail
+          APP="build/RiderApp.xcarchive/Products/Applications/RiderApp.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::没找到 .app"
+            find build -maxdepth 6 -name "*.app" || true
+            exit 1
+          fi
+          rm -rf build/Payload && mkdir -p build/Payload
+          ditto "$APP" build/Payload/RiderApp.app
+          cd build
+          zip -qry RiderApp-unsigned.ipa Payload
+          ls -lh RiderApp-unsigned.ipa
+          unzip -l RiderApp-unsigned.ipa | head -8
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' \
+            "$APP/Info.plist" > version.txt 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' \
+            "$APP/Info.plist" >> version.txt 2>/dev/null || true
+          md5 -q RiderApp-unsigned.ipa > md5.txt || true
+          cat version.txt md5.txt
+
+      - name: 打包工程源码（一并给到 Release）
+        if: always()
+        continue-on-error: true
+        run: |
+          zip -qr RiderApp-ios-src.zip RiderApp -x "*/build/*" "*/.DS_Store" || true
+          ls -lh RiderApp-ios-src.zip || true
+
+      - name: 发布到 Release（成功/失败都发，失败时附日志）
+        uses: softprops/action-gh-release@v2
+        if: always()
+        with:
+          tag_name: ios-build-${{ github.run_number }}
+          name: 单量记数 iOS 未签名包 #${{ github.run_number }}
+          body: |
+            自动构建产物，**未签名**。用 Sideloadly / AltStore 填自己的 Apple ID 签进手机即可。
+
+            - 编译：${{ steps.build.outcome }}
+            - 打包：${{ steps.pack.outcome }}
+            - 页面版本见 `version.txt`（第一行版本号、第二行 build 号）
+            - 校验值见 `md5.txt`，与下载后的 ipa 对比 `md5 -q 文件`
+          files: |
+            RiderApp/build/RiderApp-unsigned.ipa
+            RiderApp/build/version.txt
+            RiderApp/build/md5.txt
+            RiderApp/build.log
+            RiderApp-ios-src.zip
+          fail_on_unmatched_files: false
