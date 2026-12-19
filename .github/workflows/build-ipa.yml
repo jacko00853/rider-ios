@@ -26,14 +26,9 @@ jobs:
           CODE=$(curl -L --retry 3 -o /tmp/src.zip -w '%{http_code}' "$SRC_ZIP" || echo 'curl_error')
           SIZE=$(stat -f%z /tmp/src.zip 2>/dev/null || echo 0)
           echo "SRC_ZIP http=$CODE size=$SIZE" | tee -a /tmp/diag.txt
-          if [ "$SIZE" -lt 10000 ]; then
-            echo '--- body head ---' | tee -a /tmp/diag.txt
-            head -c 400 /tmp/src.zip | tee -a /tmp/diag.txt
-            exit 1
-          fi
+          if [ "$SIZE" -lt 10000 ]; then exit 1; fi
           unzip -q /tmp/src.zip
-          ls -la | tee -a /tmp/diag.txt
-          test -f RiderApp/RiderApp.xcodeproj/project.pbxproj || { echo '::error::工程没解开' | tee -a /tmp/diag.txt; find . -maxdepth 3 -name '*.pbxproj' | tee -a /tmp/diag.txt; exit 1; }
+          test -f RiderApp/RiderApp.xcodeproj/project.pbxproj || { echo '::error::工程没解开'; exit 1; }
 
       - name: 换成最新页面
         continue-on-error: true
@@ -42,11 +37,10 @@ jobs:
           curl -fL --retry 3 -o /tmp/page.zip "$PAGE_ZIP"
           unzip -o -q /tmp/page.zip -d /tmp/page
           SRC="/tmp/page/web/骑手记单/index.html"
-          test -f "$SRC" || { echo "::warning::页面包里没找到 index.html"; exit 0; }
+          test -f "$SRC" || exit 0
           cp "$SRC" RiderApp/RiderApp/index.html
           GOT=$(md5 -q RiderApp/RiderApp/index.html)
           echo "index.html md5=$GOT" | tee -a /tmp/diag.txt
-          test "$GOT" = "$PAGE_MD5" || echo "::warning::md5 不一致（$GOT）" | tee -a /tmp/diag.txt
 
       - name: 编译（不签名）
         id: build
@@ -64,7 +58,8 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             ENABLE_BITCODE=NO \
-            archive 2>&1 | tee build.log | tail -n 60
+            archive > build.log 2>&1 || { echo '=== BUILD FAILED ==='; grep -nE 'error:' build.log | head -n 30; exit 1; }
+          grep -nE 'error:|warning: .*deprecat' build.log | head -n 30 || true
 
       - name: 打包 ipa
         if: success()
@@ -77,7 +72,7 @@ jobs:
           rm -rf /tmp/Payload && mkdir -p /tmp/Payload
           cp -R "$APP" /tmp/Payload/
           cd /tmp && ditto -c -k --sequesterRsrc --keepParent Payload /tmp/RiderApp-unsigned.ipa
-          md5 -q /tmp/RiderApp-unsigned.ipa | tee /tmp/md5.txt
+          md5 -q /tmp/RiderApp-unsigned.ipa > /tmp/md5.txt
 
       - name: 版本号
         if: always()
@@ -87,7 +82,7 @@ jobs:
             /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$P" > /tmp/version.txt 2>&1
             /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$P" >> /tmp/version.txt 2>&1
           else
-            echo 'Info.plist 不存在' > /tmp/version.txt
+            echo 'no plist' > /tmp/version.txt
           fi
           cat /tmp/version.txt
 
@@ -95,17 +90,14 @@ jobs:
         if: always()
         run: |
           {
-            echo '### 诊断'
-            echo '```'
+            echo '### 诊断'; echo '```'
             cat /tmp/diag.txt 2>/dev/null || echo 'no diag'
             echo '```'
           } > /tmp/body.md
           if [ -f RiderApp/build.log ]; then
             {
-              echo; echo '### 编译错误'; echo '```'
-              grep -iE 'error:|fatal|cannot find|failed' RiderApp/build.log | tail -n 40 || true
-              echo '```'; echo; echo '### 末尾日志'; echo '```'
-              tail -n 100 RiderApp/build.log
+              echo; echo '### 编译错误行'; echo '```'
+              grep -E 'error:' RiderApp/build.log | head -n 30 || echo '(none)'
               echo '```'
             } >> /tmp/body.md
           fi
@@ -122,5 +114,6 @@ jobs:
             /tmp/RiderApp-unsigned.ipa
             /tmp/version.txt
             /tmp/md5.txt
+            RiderApp/build.log
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
