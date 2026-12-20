@@ -9,8 +9,8 @@ permissions:
   contents: write
 
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/Z5uLK57x1T
-  PAGE_ZIP: https://aka.doubaocdn.com/s/gilRZVmTRQ
+  SRC_ZIP: https://aka.doubaocdn.com/s/8p92IvUXlD
+  PAGE_ZIP: https://aka.doubaocdn.com/s/VR3IoKcjUZ
   PAGE_MD5: 48126e69f6491cea523cd7e27d7f5d1c
 
 jobs:
@@ -26,6 +26,12 @@ jobs:
           CODE=$(curl -L --retry 3 -o /tmp/src.zip -w '%{http_code}' "$SRC_ZIP" || echo 'curl_error')
           SIZE=$(stat -f%z /tmp/src.zip 2>/dev/null || echo 0)
           echo "SRC_ZIP http=$CODE size=$SIZE" | tee -a /tmp/diag.txt
+          if [ "$SIZE" -lt 10000 ]; then
+            sleep 10
+            curl -L --retry 5 --retry-all-errors -o /tmp/src.zip "$SRC_ZIP" || true
+            SIZE=$(stat -f%z /tmp/src.zip 2>/dev/null || echo 0)
+            echo "SRC_ZIP retry size=$SIZE" | tee -a /tmp/diag.txt
+          fi
           if [ "$SIZE" -lt 10000 ]; then head -c 300 /tmp/src.zip | tee -a /tmp/diag.txt; exit 1; fi
           unzip -q /tmp/src.zip
           test -f RiderApp/RiderApp.xcodeproj/project.pbxproj || { echo '::error::工程没解开'; exit 1; }
@@ -34,7 +40,7 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          curl -fL --retry 3 -o /tmp/page.zip "$PAGE_ZIP"
+          curl -fL --retry 5 --retry-all-errors -o /tmp/page.zip "$PAGE_ZIP"
           unzip -o -q /tmp/page.zip -d /tmp/page
           SRC="/tmp/page/web/骑手记单/index.html"
           test -f "$SRC" || exit 0
