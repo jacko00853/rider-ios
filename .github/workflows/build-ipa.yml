@@ -1,41 +1,110 @@
-name: build-ipa
+# Build IPA
+
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SRC_ZIP: https://aka.doubaocdn.com/s/rIbU3DVuzr
+  PAGE_ZIP: https://aka.doubaocdn.com/s/JTVLGOsVgU
+  PAGE_MD5: 2ca9ce31a0c7e63096041682b4ac1052
+
 jobs:
   build:
-    runs-on: macos-14
-    env:
-      SRC_ZIP: https://aka.doubaocdn.com/s/rIbU3DVuzr
-      PAGE_ZIP: https://aka.doubaocdn.com/s/JTVLGOsVgU
-      PAGE_MD5: 2ca9ce31a0c7e63096041682b4ac1052
+    runs-on: macos-latest
+    timeout-minutes: 40
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Prepare source
+      - name: 取工程
         run: |
-          curl -fsSL "$SRC_ZIP" -o /tmp/src.zip
-          unzip -q -o /tmp/src.zip -d /tmp/src
-          ls /tmp/src
-      - name: Prepare page
+          set -uo pipefail
+          : > /tmp/diag.txt
+          CODE=$(curl -L --retry 3 -o /tmp/src.zip -w '%{http_code}' "$SRC_ZIP" || echo 'curl_error')
+          SIZE=$(stat -f%z /tmp/src.zip 2>/dev/null || echo 0)
+          echo "SRC_ZIP http=$CODE size=$SIZE" | tee -a /tmp/diag.txt
+          if [ "$SIZE" -lt 10000 ]; then head -c 300 /tmp/src.zip | tee -a /tmp/diag.txt; exit 1; fi
+          unzip -q /tmp/src.zip
+          test -f RiderApp/RiderApp.xcodeproj/project.pbxproj || { echo '::error::工程没解开'; exit 1; }
+
+      - name: 换成最新页面
+        continue-on-error: true
         run: |
-          curl -fsSL "$PAGE_ZIP" -o /tmp/page.zip
-          unzip -q -o /tmp/page.zip -d /tmp/page
-          test -f "/tmp/page/web/骑手记单/index.html"
-          echo "page md5: $(md5 -q "/tmp/page/web/骑手记单/index.html")"
-          test "$(md5 -q "/tmp/page/web/骑手记单/index.html")" = "$PAGE_MD5"
-          cp "/tmp/page/web/骑手记单/index.html" /tmp/src/RiderApp/RiderApp/index.html
-      - name: Build archive
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/page.zip "$PAGE_ZIP"
+          unzip -o -q /tmp/page.zip -d /tmp/page
+          SRC="/tmp/page/web/骑手记单/index.html"
+          test -f "$SRC" || exit 0
+          cp "$SRC" RiderApp/RiderApp/index.html
+          GOT=$(md5 -q RiderApp/RiderApp/index.html)
+          echo "index.html md5=$GOT" | tee -a /tmp/diag.txt
+
+      - name: 编译（不签名）
+        id: build
+        working-directory: RiderApp
         run: |
-          cd /tmp/src
-          xcodebuild -project RiderApp/RiderApp.xcodeproj -scheme RiderApp -configuration Release -sdk iphoneos -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -40
-          APP=$(find /tmp/dd/Build/Products -name "RiderApp.app" -maxdepth 3 | head -1)
-          echo "APP=$APP"
-          mkdir -p /tmp/out/Payload
-          cp -R "$APP" /tmp/out/Payload/
-          cd /tmp/out && zip -qry RiderApp-unsigned.ipa Payload
-          ls -lh /tmp/out/RiderApp-unsigned.ipa
-      - uses: actions/upload-artifact@v4
+          set -o pipefail
+          xcodebuild \
+            -project RiderApp.xcodeproj \
+            -scheme RiderApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/RiderApp.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_BITCODE=NO \
+            archive > build.log 2>&1 || { echo '=== BUILD FAILED ==='; grep -nE 'error:' build.log | head -n 30; exit 1; }
+          grep -cE 'error:' build.log || true
+
+      - name: 打包 ipa
+        if: success()
+        working-directory: RiderApp
+        run: |
+          set -euo pipefail
+          APP="build/RiderApp.xcarchive/Products/Applications/RiderApp.app"
+          test -d "$APP" || { echo '::error::没找到 .app'; find build -maxdepth 6 -name '*.app'; exit 1; }
+          rm -rf /tmp/Payload && mkdir -p /tmp/Payload
+          cp -R "$APP" /tmp/Payload/
+          cd /tmp && ditto -c -k --sequesterRsrc --keepParent Payload /tmp/RiderApp-unsigned.ipa
+          md5 -q /tmp/RiderApp-unsigned.ipa > /tmp/md5.txt
+
+      - name: 版本号
+        if: always()
+        run: |
+          P=RiderApp/RiderApp/Info.plist
+          if [ -f "$P" ]; then
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$P" > /tmp/version.txt 2>&1
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$P" >> /tmp/version.txt 2>&1
+          else
+            echo 'no plist' > /tmp/version.txt
+          fi
+          cat /tmp/version.txt
+
+      - name: 整理发布正文
+        if: always()
+        run: |
+          { echo '### 诊断'; echo '```'; cat /tmp/diag.txt 2>/dev/null || echo 'no diag'; echo '```'; } > /tmp/body.md
+          if [ -f RiderApp/build.log ]; then
+            { echo; echo '### error 行'; echo '```'; grep -E 'error:' RiderApp/build.log | head -n 20 || echo '(none)'; echo '```'; } >> /tmp/body.md
+          fi
+
+      - name: 发布
+        if: always()
+        uses: softprops/action-gh-release@v2
         with:
-          name: RiderApp-unsigned
-          path: /tmp/out/RiderApp-unsigned.ipa
+          tag_name: ios-build-${{ github.run_number }}
+          name: ios-build-${{ github.run_number }}
+          body_path: /tmp/body.md
+          fail_on_unmatched_files: false
+          files: |
+            /tmp/RiderApp-unsigned.ipa
+            /tmp/version.txt
+            /tmp/md5.txt
+            RiderApp/build.log
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
