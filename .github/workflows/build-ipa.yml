@@ -9,9 +9,9 @@ permissions:
   contents: write
 
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/7Jl72cAunb
-  PAGE_ZIP: https://aka.doubaocdn.com/s/O0WUdGRFkN
-  PAGE_MD5: 1e6a1bd121f7aa6a3c6987ba15a97cd3
+  SRC_ZIP: https://aka.doubaocdn.com/s/yKfUmn5w32
+  PAGE_ZIP: https://aka.doubaocdn.com/s/lXRj2HQLJ4
+  PAGE_MD5: 9af82dd0c4b90c6527455c2eecaab942
 
 jobs:
   build:
@@ -91,7 +91,6 @@ jobs:
           { echo '### 诊断'; echo '```'; cat /tmp/diag.txt 2>/dev/null || echo 'no diag'; echo '```'; } > /tmp/body.md
           if [ -f RiderApp/build.log ]; then
             { echo; echo '### error 行'; echo '```'; grep -E 'error:' RiderApp/build.log | head -n 20 || echo '(none)'; echo '```'; } >> /tmp/body.md
-          fi
 
       - name: 发布
         if: always()
