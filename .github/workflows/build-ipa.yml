@@ -9,9 +9,9 @@ permissions:
   contents: write
 
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/k1dXj6Ju9A
-  PAGE_ZIP: https://aka.doubaocdn.com/s/fMlG743ULe
-  PAGE_MD5: f411b983e197f546ccf6ce841e63ae08
+  SRC_ZIP: https://aka.doubaocdn.com/s/GGjGWFT1KK
+  PAGE_ZIP: https://aka.doubaocdn.com/s/yVFYGsoubI
+  PAGE_MD5: 8040c0dbe76bd65da4c9e2f9bd3787f2
 
 jobs:
   build:
