@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/rIbU3DVuzr
+  SRC_ZIP: https://aka.doubaocdn.com/s/PP5atmgMOw
   PAGE_ZIP: https://aka.doubaocdn.com/s/JTVLGOsVgU
   PAGE_MD5: 2ca9ce31a0c7e63096041682b4ac1052
 
