@@ -1,4 +1,4 @@
-SRC_ZIP=https://aka.doubaocdn.com/s/AmG37dGeOg
-PAGE_ZIP=https://aka.doubaocdn.com/s/xvx2fnSRiE
-PAGE_MD5=bdafe94c4c628aea312ccd9fc2bbee57
-VER=1.17.33 build377 trigger 2026-12-23T00:55Z
+SRC_ZIP=https://aka.doubaocdn.com/s/RNb7aObIta
+PAGE_ZIP=https://aka.doubaocdn.com/s/u9PUTLGnVX
+PAGE_MD5=4e9f9c67cdb6966ba9262d520a7caff4
+VER=1.17.34 build378 trigger 2026-12-23T01:21Z
