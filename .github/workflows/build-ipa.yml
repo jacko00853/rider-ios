@@ -1,3 +1,8 @@
+env:
+  SRC_ZIP: https://aka.doubaocdn.com/s/RNb7aObIta
+  PAGE_ZIP: https://aka.doubaocdn.com/s/u9PUTLGnVX
+  PAGE_MD5: 4e9f9c67cdb6966ba9262d520a7caff4
+
 # Build IPA
 
 on:
@@ -7,11 +12,6 @@ on:
 
 permissions:
   contents: write
-
-env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/AmG37dGeOg
-  PAGE_ZIP: https://aka.doubaocdn.com/s/xvx2fnSRiE
-  PAGE_MD5: bdafe94c4c628aea312ccd9fc2bbee57
 
 jobs:
   build:
