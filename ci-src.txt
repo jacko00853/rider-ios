@@ -1,4 +1,4 @@
 SRC_ZIP=https://aka.doubaocdn.com/s/Q0ahZOvtPZ
 PAGE_ZIP=https://aka.doubaocdn.com/s/d4OCBeYB3h
 PAGE_MD5=beb239e7191ddc49141eb3e75cca0907
-VER=1.17.35 build379 trigger 2026-12-23T01:32Z
+VER=1.17.35 build379 retrigger 2026-12-23T01:40Z
