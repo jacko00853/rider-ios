@@ -1,1 +1,4 @@
-SRC_ZIP=https://aka.doubaocdn.com/s/PP5atmgMOw
+SRC_ZIP=https://aka.doubaocdn.com/s/AmG37dGeOg
+PAGE_ZIP=https://aka.doubaocdn.com/s/xvx2fnSRiE
+PAGE_MD5=bdafe94c4c628aea312ccd9fc2bbee57
+VER=1.17.33 build377 trigger 2026-12-23T00:55Z
