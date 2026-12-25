@@ -1,4 +1,4 @@
-SRC_ZIP=https://aka.doubaocdn.com/s/ChdeT933pd
-PAGE_ZIP=https://aka.doubaocdn.com/s/sIC2PeTsib
-PAGE_MD5=85750a770e44eff1d72270cc273330de
-VER=1.17.36 build380 retrigger 2026-12-23T01:57Z
+SRC_ZIP=https://aka.doubaocdn.com/s/z8xyW0iLLe
+PAGE_ZIP=https://aka.doubaocdn.com/s/4TEKAhUKs3
+PAGE_MD5=74f7345c4b9ec205f17e82bc534ad016
+VER=1.17.37 build381 trigger 2026-12-25T01:37Z
