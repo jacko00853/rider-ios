@@ -1,7 +1,7 @@
 env:
-  SRC_ZIP: https://aka.doubaocdn.com/s/z8xyW0iLLe
-  PAGE_ZIP: https://aka.doubaocdn.com/s/4TEKAhUKs3
-  PAGE_MD5: 74f7345c4b9ec205f17e82bc534ad016
+  SRC_ZIP: https://aka.doubaocdn.com/s/7ExsM1SWxu
+  PAGE_ZIP: https://aka.doubaocdn.com/s/39emBz8VNH
+  PAGE_MD5: d36c4e81cae738c5fd010283638f359b
 
 # Build IPA
 
@@ -97,6 +97,7 @@ jobs:
           { echo '### 诊断'; echo '```'; cat /tmp/diag.txt 2>/dev/null || echo 'no diag'; echo '```'; } > /tmp/body.md
           if [ -f RiderApp/build.log ]; then
             { echo; echo '### error 行'; echo '```'; grep -E 'error:' RiderApp/build.log | head -n 20 || echo '(none)'; echo '```'; } >> /tmp/body.md
+          fi
 
       - name: 发布
         if: always()
